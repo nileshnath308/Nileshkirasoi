@@ -20,8 +20,10 @@ function save(k:string,v:unknown){
  try{localStorage.setItem('rasoi:'+k,JSON.stringify(v));return true}catch{return false}
 }
 
+type Storefront = Cafe & {hasUpi:boolean};
+
 export default function Shop(){
- const [c,setCafe]=useState<Cafe>(initialCafe),[loaded,setLoaded]=useState(false),[offline,setOffline]=useState('');
+ const [c,setCafe]=useState<Storefront>({...initialCafe,hasUpi:false}),[loaded,setLoaded]=useState(false),[offline,setOffline]=useState('');
  const [cart,setCart]=useState<Cart>({}),[keys,setKeys]=useState<Keys>({}),[saved,setSaved]=useState<string[]>([]);
  const [hi,language]=useState(false),[cat,setCat]=useState('All'),[query,search]=useState('');
  const [orders,setOrders]=useState<Ticket[]>([]),[panel,setPanel]=useState<View>(null);
@@ -36,7 +38,7 @@ export default function Shop(){
  const priceText=t('Price on request','Daam poochhein');
  const refresh=useCallback(async()=>{
   try{
-   const data=await api<{cafe:Cafe}>();
+   const data=await api<{cafe:Storefront}>();
    setCafe(prev=>prev.revision>data.cafe.revision?prev:data.cafe);setLoaded(true);setOffline('');
    document.title=data.cafe.name+' | Home kitchen in Ahmedabad';
   }catch(e){setOffline(message(e))}
@@ -208,7 +210,7 @@ export default function Shop(){
    </div>
    <div className="between total"><b>{t('Order total','Kul rakam')}</b><b>{sum===null?t('To be confirmed','Bill aayega'):money(sum)}</b></div>
    <div className="pickdetail"><strong><MapPin/> {t('Ahmedabad delivery only','Sirf Ahmedabad mein delivery')}</strong>
-   <p>{sum&&c.upi?t('Next, enter your address. Pay once by UPI and share the reference so we can verify your payment.','Agla step pata bharna hai. UPI se ek baar pay karein aur reference bhejein.'):t('Enter your address and request a bill. Check My orders on this device to pay online.','Pata bharein aur bill mangayein. Online payment ke liye isi phone par Mere orders kholein.')}</p></div>
+   <p>{sum&&c.hasUpi?t('Next, enter your address. Pay once by UPI and share the reference so we can verify your payment.','Agla step pata bharna hai. UPI se ek baar pay karein aur reference bhejein.'):t('Enter your address and request a bill. Check My orders on this device to pay online.','Pata bharein aur bill mangayein. Online payment ke liye isi phone par Mere orders kholein.')}</p></div>
    <div className="submit">
      {unavailable&&<p className="error" role="alert">{t('Remove unavailable items to continue.','Jo items nahi mil rahe unhe hatayein.')}</p>}
      {offline&&<p className="error">{offline} <button type="button" onClick={()=>refresh()}>Retry</button></p>}
@@ -241,7 +243,7 @@ export default function Shop(){
     {offline&&<p className="error">{offline} <button type="button" onClick={()=>refresh()}>Retry</button></p>}
     <span>{t('Includes delivery','Delivery shaamil hai')} · {money(c.deliveryFee)}</span>
     <button type="submit"  className="primary wide" disabled={busy||locating||!!offline||!c.accepting||unavailable||!loaded}>
-     {busy?t('Sending…','Bhej rahe hain…'):!c.accepting?t('Orders paused','Orders band hain'):sum===null||!c.upi?t('Request online bill','Online bill mangayein'):t('Continue to UPI','UPI se payment')+' · '+money(sum)}
+     {busy?t('Sending…','Bhej rahe hain…'):!c.accepting?t('Orders paused','Orders band hain'):sum===null||!c.hasUpi?t('Request online bill','Online bill mangayein'):t('Continue to UPI','UPI se payment')+' · '+money(sum)}
     </button>
    </div>
   </form>}

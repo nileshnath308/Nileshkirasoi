@@ -69,9 +69,13 @@ export async function digest(key:string) {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
   return Array.from(new Uint8Array(bytes), (n) => n.toString(16).padStart(2, "0")).join("");
 }
-export async function readCafe(db:D1Database):Promise<Cafe> {
+export async function readCafe(db:D1Database,defaultUpi=''):Promise<Cafe> {
   const rec = await db.prepare("SELECT settings,revision FROM cafe WHERE id=1").first<{settings:string;revision:number}>();
-  if(!rec)return {...initialCafe};
+  // Saved dashboard settings, including an intentionally cleared UPI ID, take precedence.
+  if(!rec){
+    const payee=upi.safeParse(defaultUpi);
+    return {...initialCafe,upi:payee.success?payee.data:''};
+  }
   const cafe:Cafe={...initialCafe,...JSON.parse(rec.settings),revision:rec.revision};
   cafe.hidden=cafe.hidden.filter(id=>byId.has(id));
   cafe.prices=Object.fromEntries(Object.entries(cafe.prices).filter(([id])=>byId.has(id)));
@@ -98,11 +102,11 @@ async function change(db:D1Database,r:Row,next:Status,total:number|null,patch:Pa
   }
   return {order:ticket(row)};
 }
-async function submit(db:D1Database, body:z.infer<typeof submission>) {
+async function submit(db:D1Database, body:z.infer<typeof submission>, defaultUpi:string) {
   const token = await digest(body.key);
   const previous = await db.prepare("SELECT * FROM orders WHERE receipt_hash=?").bind(token).first<Row>();
   if (previous) return { order: ticket(previous) };
-  const cafe = await readCafe(db);
+  const cafe = await readCafe(db,defaultUpi);
   if (!cafe.accepting) throw new OrderError("The kitchen is not taking orders right now.", 409);
   if (cafe.revision !== body.revision) throw stale();
   if (new Set(body.lines.map((l) => l.id)).size !== body.lines.length || body.lines.reduce((s, l) => s + l.qty, 0) > 50)
@@ -146,14 +150,14 @@ async function submit(db:D1Database, body:z.infer<typeof submission>) {
   if (row) return { order: ticket(row) };
   const duplicate = await db.prepare("SELECT * FROM orders WHERE receipt_hash=?").bind(token).first<Row>();
   if (duplicate) return { order: ticket(duplicate) };
-  if ((await readCafe(db)).revision !== cafe.revision) throw stale();
+  if ((await readCafe(db,defaultUpi)).revision !== cafe.revision) throw stale();
   throw new OrderError("Several orders came from this number. Please try again in a few minutes.", 429);
 }
-export async function operate(db:D1Database, raw:unknown, staff:boolean) {
+export async function operate(db:D1Database, raw:unknown, staff:boolean, defaultUpi='') {
   const result = validate.safeParse(raw);
   if (!result.success) throw new OrderError("Please check your details and try again.");
   const body = result.data;
-  if (body.action === "submit") return submit(db, body);
+  if (body.action === "submit") return submit(db, body, defaultUpi);
   if (body.action === "track") {
     if (!body.keys.length) return { orders: [] };
     const keys = await Promise.all(body.keys.map(digest));
@@ -176,7 +180,7 @@ export async function operate(db:D1Database, raw:unknown, staff:boolean) {
     const inbox = await db.prepare("SELECT * FROM orders WHERE status NOT IN ('completed','cancelled','refunded') ORDER BY created DESC").all<Row>();
     const archive = await db.prepare("SELECT * FROM orders WHERE status IN ('completed','cancelled','refunded') ORDER BY updated DESC LIMIT 50").all<Row>();
     const orders = [...inbox.results, ...archive.results].map((row) => ({ ...ticket(row), deliveryAddress:row.delivery_address,postcode:row.postcode,area:row.area,pin:row.shared_pin?JSON.parse(row.shared_pin):null, customer: row.customer, phone: row.phone, notes: row.notes,paymentRef:row.payment_ref,refundRef:row.refund_ref }));
-    return { orders, cafe: await readCafe(db) };
+    return { orders, cafe: await readCafe(db,defaultUpi) };
   }
   if (body.action === "settings") {
     const { revision: oldRevision, ...details } = body.cafe;

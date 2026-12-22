@@ -12,7 +12,9 @@ function fail(error:unknown){
 export async function GET(){
   try{
     if(!env.DB)throw Error();
-    return respond({cafe:await readCafe(env.DB)});
+    const cafe=await readCafe(env.DB,env.CAFE_UPI_ID);
+    // The storefront needs only availability. Payment details belong to the order.
+    return respond({cafe:{...cafe,upi:'',hasUpi:Boolean(cafe.upi)}});
   }catch(e){return fail(e)}
 }
 export async function POST(request:Request){
@@ -20,6 +22,6 @@ export async function POST(request:Request){
     const body=await readRequest(request);
     if(!env.DB)throw Error();
     await limitRequests(env.DB,body,request.headers.get('cf-connecting-ip'));
-    return respond(await operate(env.DB,body,await ownerAccess()==="owner"));
+    return respond(await operate(env.DB,body,await ownerAccess()==="owner",env.CAFE_UPI_ID));
   }catch(e){return fail(e)}
 }
