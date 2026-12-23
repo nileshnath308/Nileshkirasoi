@@ -21,6 +21,7 @@ export const menu:Item[]=[
   {"id":"rabdi-maska-bun","name":"Rabdi Maska Bun","category":"Buns","description":["A soft buttered bun filled with thick, creamy rabdi.","Makkhan lage naram bun mein gaadhi malai wali rabdi."],"keywords":"rabki rabri rabadi rabdee rabdi maskabun bun maska malai milk dessert mithai meetha रबड़ी रबड़ी रबडी रबदी मस्का बन मस्काबन मिठाई નાસ્તો રબડી મસ્કાબન sweet sweets dessert"}
 ];
 export const byId=new Map(menu.map(d=>[d.id,d]));
+export const menuTitle=(name:string)=>name+' | Vegetarian Home Kitchen in Ahmedabad';
 export const initialCafe:Cafe={
   zomato:'',swiggy:'',name:'Nilesh Ki Rasoi',deliveryFee:30,
   phone:'9213532557',hours:'',revision:0,accepting:true,upi:'',hidden:[],

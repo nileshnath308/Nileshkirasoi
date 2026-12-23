@@ -32,7 +32,10 @@ const worker = {
     headers.set("X-Content-Type-Options", "nosniff");
     headers.set("Referrer-Policy", "no-referrer");
     headers.set("Permissions-Policy", "geolocation=(self), camera=(), microphone=()");
-    if (owner || path.startsWith('/api/')) headers.set("Cache-Control", "private, no-store");
+    if (owner || path.startsWith('/api/')) {
+      headers.set("Cache-Control", "private, no-store");
+      headers.set("X-Robots-Tag", "noindex, nofollow");
+    }
     if (owner) headers.set("X-Frame-Options", "DENY");
     headers.append("Content-Security-Policy",
       "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors " +

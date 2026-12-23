@@ -1,7 +1,7 @@
 'use client'
 import {useState,useRef,useEffect,useCallback,type FormEvent} from 'react';
 import {ShoppingBag,Search,Heart,ReceiptText,Plus,Minus,X,Globe2,Flame,Wallet,Bike,RefreshCw,ChefHat,MapPin} from 'lucide-react';
-import {byId,menu,money,initialCafe,active,digits,lineTotal,orderTotal,type Item,type Ticket,type SharedPin,type Cafe} from '@/lib/menu';
+import {byId,menu,money,menuTitle,active,digits,lineTotal,orderTotal,type Item,type Ticket,type SharedPin,type Cafe} from '@/lib/menu';
 import {api,Brand,Contact,Drawer,message,Receipt,ShopError} from './ui';
 
 import {CheckoutSteps,LocationField} from './Checkout';
@@ -22,8 +22,8 @@ function save(k:string,v:unknown){
 
 type Storefront = Cafe & {hasUpi:boolean};
 
-export default function Shop(){
- const [c,setCafe]=useState<Storefront>({...initialCafe,hasUpi:false}),[loaded,setLoaded]=useState(false),[offline,setOffline]=useState('');
+export default function Shop({initial}:{initial:Storefront}){
+ const [c,setCafe]=useState<Storefront>(initial),[loaded,setLoaded]=useState(false),[offline,setOffline]=useState('');
  const [cart,setCart]=useState<Cart>({}),[keys,setKeys]=useState<Keys>({}),[saved,setSaved]=useState<string[]>([]);
  const [hi,language]=useState(false),[cat,setCat]=useState('All'),[query,search]=useState('');
  const [orders,setOrders]=useState<Ticket[]>([]),[panel,setPanel]=useState<View>(null);
@@ -40,7 +40,7 @@ export default function Shop(){
   try{
    const data=await api<{cafe:Storefront}>();
    setCafe(prev=>prev.revision>data.cafe.revision?prev:data.cafe);setLoaded(true);setOffline('');
-   document.title=data.cafe.name+' | Home kitchen in Ahmedabad';
+   document.title=menuTitle(data.cafe.name);
   }catch(e){setOffline(message(e))}
  },[]);
  const show=(v:View)=>{

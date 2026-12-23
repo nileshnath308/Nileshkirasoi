@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://nilesh-ki-rasoi.nearbypath32.chatgpt.site/sitemap.xml

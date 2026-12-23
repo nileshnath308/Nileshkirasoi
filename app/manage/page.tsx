@@ -2,6 +2,7 @@ import {ownerAccess} from '@/lib/owner';
 import {chatGPTSignInPath,chatGPTSignOutPath} from '../chatgpt-auth';
 import Manage from './Manage';
 
+export const metadata={title:'Kitchen owner | Nilesh Ki Rasoi',robots:{index:false,follow:false}};
 export const dynamic='force-dynamic';
 export default async function ManagePage({searchParams}:{searchParams:Promise<{tab?:string}>}){
  const delivery=(await searchParams)?.tab==='delivery';
