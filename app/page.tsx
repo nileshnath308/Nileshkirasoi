@@ -1,6 +1,7 @@
 import {cache} from 'react';
 import {env} from 'cloudflare:workers';
 import type {Metadata} from 'next';
+import {headers} from 'next/headers';
 import {initialCafe, menu, menuTitle} from '@/lib/menu';
 import {readCafe} from '@/lib/orders';
 import Shop from './Shop';
@@ -31,6 +32,9 @@ export async function generateMetadata():Promise<Metadata>{
   const images=[{url:hero,alt:'Masala Maggi with tomatoes and fresh coriander'}];
   return {
     title,description,alternates:{canonical:home},
+    // Only the registered production host should verify this Search Console property.
+    verification:(await headers()).get('host')===new URL(home).host
+      ? {google:'jPEl7gerc7nDxU2Fn8eYiQHLFJFzHezodGrBDzt-CcU'} : undefined,
     robots:{index:true,follow:true,'max-image-preview':'large'},
     openGraph:{type:'website',url:home,siteName:name,title,description,locale:'en_IN',images},
     twitter:{card:'summary_large_image',title,description,images}
