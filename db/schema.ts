@@ -27,7 +27,12 @@ export const orders=sqliteTable("orders",{
   sharedPin:text("shared_pin"),
   deliveryAddress:text("delivery_address"),
   postcode:text("postcode"),
-  deliveryFee:integer("delivery_fee")
+  deliveryFee:integer("delivery_fee"),
+  paymentMethod:text("payment_method").notNull().default("online"),
+  driverPin:text("driver_pin"),
+  driverAt:integer("driver_at"),
+  shareId:text("share_id"),
+  shareUntil:integer("share_until")
 },t=>[index("orders_status_updated").on(t.status,t.updated),index("orders_phone_created").on(t.phone,t.created)]);
 
 export const requestBuckets=sqliteTable("request_buckets",{

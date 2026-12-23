@@ -22,6 +22,6 @@ export async function POST(request:Request){
     const body=await readRequest(request);
     if(!env.DB)throw Error();
     await limitRequests(env.DB,body,request.headers.get('cf-connecting-ip'));
-    return respond(await operate(env.DB,body,await ownerAccess()==="owner",env.CAFE_UPI_ID));
+    return respond(await operate(env.DB,body,await ownerAccess()==="owner",env.CAFE_UPI_ID,env.KITCHEN_ORIGIN));
   }catch(e){return fail(e)}
 }

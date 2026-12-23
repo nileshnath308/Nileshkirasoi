@@ -27,7 +27,7 @@ export async function readRequest(request:Request):Promise<unknown> {
 export async function limitRequests(db:D1Database,data:unknown,ip:string|null) {
  if(!data||typeof data!=='object'||!('action' in data))return;
  const action=data.action;
- if(action!=='submit'&&action!=='reply')return;
+ if(action!=='submit'&&action!=='reply'&&action!=='zone')return;
  const now=Date.now(),interval=600000,period=Math.floor(now/interval);
  const key=await digest([action,period,ip||'shared'].join('|'));
  const limit=ip?(action==='submit'?40:100):500;

@@ -30,12 +30,14 @@ export function Drawer({title,close,children}:{title:string;close:()=>void;child
 }
 export function Receipt({o,hi=false,staff=false,children}:{o:Ticket;hi?:boolean;staff?:boolean;children?:ReactNode}){
  const delivery=o.service==='delivery';
- const status=delivery&&o.status==='ready'?(hi?'Pack ho gaya':'Packed'):
+ const cash=o.paymentMethod==='cash';
+ const status=cash&&o.status==='new'?(staff?'Cash order':hi?'Bhej diya':'Order sent'):delivery&&o.status==='ready'?(hi?'Pack ho gaya':'Packed'):
   delivery&&o.status==='completed'?(hi?'Pahunch gaya':'Delivered'):staff&&o.status==='new'?'Bill requested':staff&&o.status==='checking'?'Check payment':statusText(o.status,hi);
  return <article className="receipt">
  <div className="between"><strong className="code"><ReceiptText/> #{o.id}</strong><span className={'status '+o.status}>{status}</span></div>
  <p className="secondary">{orderTime(o.created)} · {delivery?'Ahmedabad · Home delivery':'Previous order'}</p>
- {o.paidAt&&o.status!=='refunded'&&<div className="paidtag">✓ {hi?'Payment mil gaya':'Paid online'} · {orderTime(o.paidAt)}</div>}
+ {cash&&!o.paidAt&&o.status!=='cancelled'&&o.total!==null&&<div className="cash-due">{staff?'Collect cash':hi?'Delivery par cash':'Cash on delivery'} · {money(o.total)}</div>}
+ {o.paidAt&&o.status!=='refunded'&&<div className="paidtag">✓ {cash?(hi?'Cash mil gaya':'Cash collected'):hi?'Payment mil gaya':'Paid online'} · {orderTime(o.paidAt)}</div>}
  <div className="bill">{o.lines.map(line=><div key={line.id} className="between"><span>{line.qty} × {byId.get(line.id)?.name??(line.id==='rabdi'?'Rabdi':'Discontinued item')}</span><b>{line.price===null?'—':money(line.price*line.qty)}</b></div>)}
  {delivery&&<div className="between"><span>{hi?'Delivery charge':'Home delivery'}</span><b>{money(o.deliveryFee??0)}</b></div>}
  </div>

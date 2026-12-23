@@ -2,9 +2,14 @@
 
 [View the menu](https://nilesh-ki-rasoi.nearbypath32.chatgpt.site/) · [Kitchen dashboard](https://nilesh-ki-rasoi.nearbypath32.chatgpt.site/manage)
 
-Ahmedabad home kitchen with a vegetarian delivery menu. Customers can browse 12 vegetarian dishes, review their cart, add a delivery address and optionally share an approximate location. The default delivery charge is ₹30 per order.
+Ahmedabad home kitchen with a vegetarian delivery menu. Customers can browse 12 vegetarian dishes, review their cart, add a delivery address and check a required GPS pin. Both payment methods are limited to a 3 km straight-line radius around the kitchen, with a maximum reported GPS uncertainty of 100 metres. The default delivery charge is ₹30 per order.
 
 ## Orders and payments
+
+- Set `KITCHEN_ORIGIN` privately on the server as decimal latitude and longitude separated by a comma. If unavailable, the menu stays open but checkout cannot accept an order. Compare the delivery address with the pin before preparing food. A browser location can be inaccurate or spoofed.
+- Customers can select cash on delivery for priced carts. Accept the cash order, mark it packed, then dispatch. Confirm receipt of the full cash amount before marking it delivered.
+- To share location, press **Out for delivery** on the delivery phone and grant precise GPS access. Keep the dashboard open in the foreground. Reopen the order and choose **Resume live location** after an interruption. The newest pin is visible in **My orders** on the ordering device. Sharing stops after delivery, cancellation, an explicit stop or 90 minutes. No route history is recorded. A fix older than a minute is hidden. The map uses OpenStreetMap tiles and links to Google Maps.
+
 
 - The customer submits a UPI reference after payment. The owner verifies the credit in their bank before accepting the order.
 - The dashboard handles preparation, packing, dispatch, delivery, cancellation and refunds. Delivery is arranged by the kitchen.
@@ -20,7 +25,7 @@ npm ci
 npm run build
 ```
 
-For a fresh local D1 database, apply the four existing migrations in order. For databases with existing tables, apply only the migrations that are still pending.
+For a fresh local D1 database, apply the existing migrations in order. For databases with existing tables, apply only the migrations that are still pending.
 
 ```sh
 for migration in drizzle/[0-9]*.sql; do
@@ -28,6 +33,8 @@ for migration in drizzle/[0-9]*.sql; do
 done
 npm run dev
 ```
+
+Run `node --import tsx --test tests/delivery.test.mjs` for in-memory order and delivery tests.
 
 Open the local URL printed in the terminal. Use test data. The portable development server supports a simulated sign-in on loopback. For local dashboard testing only, set `CAFE_OWNER_EMAIL=seedy@sites.test` in the ignored `.dev.vars` file and restart the development server.
 

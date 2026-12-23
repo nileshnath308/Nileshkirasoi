@@ -1,7 +1,8 @@
 'use client'
 import {useRef,useState,useEffect} from 'react';
 import {Check,LocateFixed,MapPin,Trash2} from 'lucide-react';
-import {localAreas,localPin,roundPin} from '@/lib/location';
+import {localAreas,localPin,pointFromGPS} from '@/lib/location';
+import {api,message,ShopError} from './ui';
 import type {SharedPin} from '@/lib/menu';
 
 export function CheckoutSteps({step,hi}:{step:1|2|3;hi:boolean}){
@@ -28,21 +29,24 @@ export function LocationField({hi,postcode,setPostcode,area,setArea,pin,setPin,l
   function failed(){
    if(current!==attempt.current)return;
    setLocating(false);
-   setInfo(t('Location unavailable. You can continue with your typed address.','Location nahi mili. Pata likhkar aage badhein.'));
+   setInfo(t('Allow precise location in browser settings and try again at your delivery address.','Browser mein precise location allow karke delivery address se dobara koshish karein.'));
   }
   setInfo('');setLocating(true);
   try{
    if(!navigator.geolocation){failed();return}
-   navigator.geolocation.getCurrentPosition(({coords})=>{
+   navigator.geolocation.getCurrentPosition(async({coords})=>{
      if(current!==attempt.current)return;
-     const point={lat:coords.latitude,lng:coords.longitude,accuracy:coords.accuracy};
-     setLocating(false);
-     if(!localPin(point)){
-      setInfo(t('We couldn’t place this pin in Ahmedabad. Enter your area to continue.','Ahmedabad ka pin nahi mila. Apna area likhkar aage badhein.'));
-      return;
-     }
-     setPin(roundPin(point));
-   },failed,{enableHighAccuracy:false,timeout:9000,maximumAge:0});
+     const point=pointFromGPS(coords);
+     try{
+       if(!localPin(point))return setInfo(t('Delivery is limited to 3 km around Shyamal, Ahmedabad.','Delivery Shyamal, Ahmedabad se 3 km tak hi hai.'));
+       if(point.accuracy>100)return setInfo(t('GPS is too imprecise. Turn on precise location and retry near a window.','Precise location on karke khidki ke paas dobara try karein.'));
+       await api({action:'zone',pin:{...point,consent:true}});
+       if(current===attempt.current)setPin(point);
+     }catch(e){
+       if(current===attempt.current)setInfo(e instanceof ShopError&&e.code===422?
+         t('Outside our 3 km delivery area. Check your GPS at the delivery address.','Aap 3 km ki range se bahar hain. Delivery address se GPS check karein.'):message(e));
+     }finally{if(current===attempt.current)setLocating(false)}
+   },failed,{enableHighAccuracy:true,timeout:16000,maximumAge:0});
   }catch{failed()}
  }
  function remove(){
@@ -60,14 +64,14 @@ export function LocationField({hi,postcode,setPostcode,area,setArea,pin,setPin,l
   <datalist id="local-areas">{localAreas.map(a=><option value={a} key={a}/>)}</datalist>
   <div className="location-control">
    <div className="between">
-    <b><MapPin/>{t('Location pin','Location pin')} <small>{t('(optional)','(marzi se)')}</small></b>
+    <b><MapPin/>{t('Delivery pin','Delivery pin')} <small>{t('(required)','(zaroori)')}</small></b>
     {pin||locating?<button className="textbutton" type="button" disabled={busy} onClick={remove}>
-     {pin?<><Trash2/>{t('Remove','Hatayein')}</>:t('Skip','Chhodein')}
-    </button>:<button className="textbutton" type="button" disabled={busy} onClick={share}><LocateFixed/>{t('Share once','Ek baar bhejein')}</button>}
+     {pin?<><Trash2/>{t('Remove','Hatayein')}</>:t('Cancel','Rokein')}
+    </button>:<button className="textbutton" type="button" disabled={busy} onClick={share}><LocateFixed/>{t('Check my location','Location check karein')}</button>}
    </div>
-   <p role="status" className="secondary">{locating?t('Finding your location…','Location dhoondh rahe hain…'):pin?
-    t('Pin added · approximate accuracy '+pin.accuracy+' m.','Pin jud gaya · lagbhag '+pin.accuracy+' m.'):info}</p>
-   <p className="secondary">{t('Share your approximate location once for this delivery. We remove it when the order closes.','Pin jodne par aage badhte hi kitchen ko ek baar aapki lagbhag location milegi. Order band hone par pin hat jayega.')}</p>
+   <p role="status" className={pin?"pin-ok":info?"pin-error":"secondary"}>{locating?t('Finding your location…','Location dhoondh rahe hain…'):pin?
+    t('Delivery available · within 3 km','Delivery milegi · 3 km ke andar'):info}</p>
+   <p className="secondary">{t('Check once from your delivery address. We use this pin to check the 3 km limit and deliver your order. It is removed when the order closes.','Delivery address se ek baar GPS check karein. Pin se 3 km ki range check hogi aur delivery hogi. Order band hone par pin hat jayega.')}</p>
   </div>
  </>
 }

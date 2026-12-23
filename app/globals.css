@@ -367,3 +367,26 @@ form .verifyline{display:flex;line-height:1.4}
 @media(max-width:350px){
  .address-grid{grid-template-columns:1fr}
 }
+
+/* Checkout, cash receipts and delivery tracking */
+.payment-options{border:0;min-width:0;margin:1.25rem 0;padding:0;display:grid;gap:.55rem}
+.payment-options legend{padding:0;margin-bottom:.55rem;font-weight:700}
+.payment-options label{display:flex;align-items:center;gap:.78rem;border:1px solid var(--line);background:#fff;margin:0;padding:.85rem;border-radius:.9rem;cursor:pointer}
+.payment-options label:has(:checked){background:#fff1e3;border-color:var(--accent);box-shadow:inset 0 0 0 .5px var(--accent)}
+.payment-options label:has(:disabled){opacity:.6;cursor:default}
+form .payment-options input[type=radio]{accent-color:var(--accent);width:1.23rem;height:1.23rem;flex:none;margin:0;padding:0}
+.payment-options small{display:block;font-weight:400;font-size:.88rem;color:#63554a}
+.location-control p.pin-ok[role=status]{color:#155b3a}
+.location-control p.pin-error[role=status]{color:#9d1b0f}
+.cash-due{font-weight:700;background:#fff2d8;border-radius:.6rem;padding:.65rem .85rem;color:#794307;margin:.6rem 0}
+.rider-view,.resume-location{border-top:1px dashed var(--line);padding:1rem 0 .5rem}
+.rider-view strong,.share-strip strong{display:flex;gap:.5rem;align-items:center;color:#165435}
+.rider-view .rider-map{width:100%;height:13rem;margin:.6rem 0;position:relative;isolation:isolate;overflow:hidden;display:grid;place-items:center;background:#eeeae0;border-radius:.85rem}
+.rider-map img{position:absolute;max-width:none;width:256px;height:256px}
+.rider-dot{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);border:3px solid white;background:var(--accent);box-shadow:0 2px 5px #331c0470,0 0 0 9px #ef4b1a27;color:white;border-radius:50%;display:grid;place-items:center;width:2.4rem;height:2.4rem}
+.rider-zoom{position:absolute;top:.55rem;right:.55rem;border-radius:.6rem;background:white;box-shadow:0 1px 5px #3b302340;display:grid}
+.rider-zoom button{width:2.1rem;height:2.1rem;font-size:1.3rem}
+.rider-credit{position:absolute;bottom:0;right:0;background:#fffffff2;font-size:.73rem;padding:.18rem .38rem;color:#1b4031;text-decoration:underline}
+.share-strip{display:flex;align-items:center;justify-content:space-between;gap:.85rem;flex-wrap:wrap;padding:1rem;border-radius:1rem;background:#e3f4e8;border:1px solid #b0dbc1;margin:1rem 0;color:#164130}
+.share-strip p{font-size:.91rem;margin-top:.25rem}
+.share-strip button{border-color:#b0dbc1}

@@ -8,6 +8,7 @@ import {CheckoutSteps,LocationField} from './Checkout';
 import {validName,validArea,validDeliveryAddress,validPostcode} from '@/lib/location';
 import {DeliveryLinks} from './DeliveryLinks';
 import {Payment} from './Payment';
+import {DeliveryTracker} from './DeliveryTracker';
 type Keys=Record<string,string>;
 type Cart=Record<string,number>;
 type View='cart'|'details'|'orders'|null;
@@ -28,6 +29,7 @@ export default function Shop({initial}:{initial:Storefront}){
  const [hi,language]=useState(false),[cat,setCat]=useState('All'),[query,search]=useState('');
  const [orders,setOrders]=useState<Ticket[]>([]),[panel,setPanel]=useState<View>(null);
  const [error,warn]=useState(''),[busy,wait]=useState(false),[last,setLast]=useState(''),[trackingIssue,issue]=useState('');
+ const [method,setMethod]=useState<'cash'|'online'>('online');
  const [customer,setName]=useState(''),[phone,setPhone]=useState(''),[notes,setNotes]=useState('');
  const [deliveryAddress,setDeliveryAddress]=useState(''),[postcode,setPostcode]=useState('');
  const [area,setArea]=useState(''),[pin,setPin]=useState<SharedPin|null>(null),[locating,setLocating]=useState(false);
@@ -48,7 +50,7 @@ export default function Shop({initial}:{initial:Storefront}){
   if(v==='orders'||window.location.hash==='#orders')history.replaceState(history.state,'',v==='orders'?'#orders':window.location.pathname+window.location.search);
   if(v!=='details'){setPin(null);setLocating(false);pending.current=null}
   if(v===null||v==='orders'){setName('');setPhone('');setNotes('');setArea('');setDeliveryAddress('');setPostcode('')}
-  if(v==='details')setReviewed(c.revision);
+  if(v==='details'){setReviewed(c.revision);setMethod('online')}
   setPanel(v);warn('');askCancel('');setLast('');
   if(v==='cart')void refresh();
  }
@@ -71,7 +73,11 @@ export default function Shop({initial}:{initial:Storefront}){
    const n=++refreshNumber.current;
    try{
     const data=await api<{orders:Ticket[]}>({action:'track',keys:ids});
-    if(n===refreshNumber.current){setOrders(data.orders);issue('')}
+    if(n===refreshNumber.current){
+     // Translate the server clock to this device's clock before expiring a fix.
+     const now=Date.now();
+     setOrders(data.orders.map(order=>order.driver?{...order,driver:{...order.driver,at:now-order.driver.ageMs}}:order));issue('')
+    }
    }catch(e){if(n===refreshNumber.current)issue(message(e))}
  },[keys]);
  const hasActive=orders.some(active),viewing=panel==='orders';
@@ -117,9 +123,10 @@ export default function Shop({initial}:{initial:Storefront}){
   if(!validArea(area)){warn(t('Enter your area in Ahmedabad, for example Shyamal.','Ahmedabad ka area likhein, jaise Shyamal.'));return}
   if(!validDeliveryAddress(deliveryAddress)){warn(t('Enter your house or flat number, building and street.','Ghar ya flat number, building aur gali ka naam likhein.'));return}
   if(!validPostcode(postcode)){warn(t('Enter an Ahmedabad PIN code starting with 380 or 382.','Ahmedabad ka 380 ya 382 se shuru hone wala PIN code likhein.'));return}
+  if(!pin){warn(t('Check your GPS location first.','Pehle GPS location check karein.'));return}
   sending.current=true;wait(true);warn('');
   try{
-   const body={action:'submit',revision:c.revision,customer:customer.trim(),phone:digits(phone),area:area.trim(),pin:pin?{...pin,consent:true}:undefined,notes,service:'delivery',city:'Ahmedabad',deliveryAddress:deliveryAddress.trim(),postcode:postcode.trim(),lines:lines.map(({id,qty})=>({id,qty}))};
+   const body={action:'submit',revision:c.revision,customer:customer.trim(),phone:digits(phone),area:area.trim(),paymentMethod:method,pin:{...pin,consent:true},notes,service:'delivery',city:'Ahmedabad',deliveryAddress:deliveryAddress.trim(),postcode:postcode.trim(),lines:lines.map(({id,qty})=>({id,qty}))};
    const raw=JSON.stringify(body);
    if(pending.current?.body!==raw)pending.current={body:raw,key:crypto.randomUUID()};
    const key=pending.current.key;
@@ -140,7 +147,7 @@ export default function Shop({initial}:{initial:Storefront}){
   }catch(e){warn(message(e));void track()}finally{sending.current=false;wait(false)}
  }
  const focusOrder=last?orders.find(o=>o.id===last):undefined;
- const paying=focusOrder&&['new','quoted','checking'].includes(focusOrder.status);
+ const paying=focusOrder?.paymentMethod==='online'&&['new','quoted','checking'].includes(focusOrder.status);
  const cartTitle=t('Your cart','Aapka cart'),ordersTitle=t('My orders','Mere orders');
  const cartAction=()=>show('cart');
  const orderAction=()=>show('orders');
@@ -176,7 +183,7 @@ export default function Shop({initial}:{initial:Storefront}){
    <h2>{cat==='Chocolate'?'Chocolate':cat==='Saved'?t('Saved items','Aapki pasand'):t('Our menu','Hamara menu')}</h2>
    <label className="search"><Search/><input type="search" placeholder={t('Search the menu','Kya khayenge?')} aria-label="Search the menu" value={query} onChange={e=>{search(e.target.value);if(e.target.value)setCat('All')}}/>{query&&<button aria-label="Clear search" onClick={()=>search('')}><X/></button>}</label>
   </div>
-  <div className="servicebar"><span><Bike/>{t('Home delivery in Ahmedabad','Ahmedabad mein home delivery')} · {money(c.deliveryFee)}</span><span><Wallet/>{t('Online payment only','Sirf online payment')}</span><button onClick={orderAction}><ReceiptText/>{t('Track order','Order dekhein')}</button></div>
+  <div className="servicebar"><span><Bike/>{t('Shyamal, Ahmedabad · Within 3 km','Shyamal, Ahmedabad · 3 km tak')} · {money(c.deliveryFee)}</span><span><Wallet/>{t('UPI or cash on delivery','UPI ya delivery par cash')}</span><button onClick={orderAction}><ReceiptText/>{t('Track order','Order dekhein')}</button></div>
   <Contact c={c}/>
   <DeliveryLinks c={c} hi={hi}/>
   <div className="cats" aria-label="Menu categories">
@@ -209,8 +216,8 @@ export default function Shop({initial}:{initial:Storefront}){
     <div className="between"><span><Bike/>{t('Home delivery','Home delivery')}</span><b>{money(c.deliveryFee)}</b></div>
    </div>
    <div className="between total"><b>{t('Order total','Kul rakam')}</b><b>{sum===null?t('To be confirmed','Bill aayega'):money(sum)}</b></div>
-   <div className="pickdetail"><strong><MapPin/> {t('Ahmedabad delivery only','Sirf Ahmedabad mein delivery')}</strong>
-   <p>{sum&&c.hasUpi?t('Next, enter your address. Pay once by UPI and share the reference so we can verify your payment.','Agla step pata bharna hai. UPI se ek baar pay karein aur reference bhejein.'):t('Enter your address and request a bill. Check My orders on this device to pay online.','Pata bharein aur bill mangayein. Online payment ke liye isi phone par Mere orders kholein.')}</p></div>
+   <div className="pickdetail"><strong><MapPin/> {t('Delivery within 3 km of Shyamal','Shyamal se 3 km tak delivery')}</strong>
+   <p>{t('Enter your address and check your GPS pin. Choose UPI or cash on delivery before placing your order.','Pata bharein aur GPS check karein. Order karne se pehle UPI ya cash on delivery chunein.')}</p></div>
    <div className="submit">
      {unavailable&&<p className="error" role="alert">{t('Remove unavailable items to continue.','Jo items nahi mil rahe unhe hatayein.')}</p>}
      {offline&&<p className="error">{offline} <button type="button" onClick={()=>refresh()}>Retry</button></p>}
@@ -235,6 +242,14 @@ export default function Shop({initial}:{initial:Storefront}){
     <input type="text" autoComplete="street-address" placeholder={t('House no., society, road or landmark','Ghar no., society, road ya landmark')} minLength={8} maxLength={200} required value={deliveryAddress} onChange={e=>setDeliveryAddress(e.target.value)}/>
    </label>
    <LocationField {...{hi,area,setArea,pin,setPin,postcode,setPostcode,locating,setLocating,busy}}/>
+   <fieldset className="payment-options"><legend>{t('How would you like to pay?','Payment kaise karenge?')}</legend>
+    <label><input type="radio" name="method" checked={method==='online'} onChange={()=>setMethod('online')}/>
+      <span>{t('Pay online','Online payment')}<small>{sum&&c.hasUpi?t('UPI app or QR code','UPI app ya QR code'):t('Get your bill from the kitchen','Kitchen se bill mangayein')}</small></span>
+    </label>
+    <label><input type="radio" name="method" disabled={sum===null} checked={method==='cash'} onChange={()=>setMethod('cash')}/>
+      <span>{t('Cash on delivery','Delivery par cash')}<small>{sum===null?t('Requires a confirmed total','Pakka bill chahiye'):t('Pay '+money(sum)+' when your order arrives','Order milne par '+money(sum)+' dein')}</small></span>
+    </label>
+   </fieldset>
    <label>{t('Kitchen notes (optional)','Kuch khaas (optional)')}<textarea rows={2} maxLength={240} placeholder={t('e.g. less chilli','Jaise, mirch kam')} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
    <p className="secondary">{t('We use your name, phone and address for delivery. The street address and PIN code are removed when the order closes.','Naam, phone aur pata delivery ke liye hai. Order band hone par poora pata aur PIN code hat jayenge.')}</p>
    <div className="submit">
@@ -242,8 +257,8 @@ export default function Shop({initial}:{initial:Storefront}){
 
     {offline&&<p className="error">{offline} <button type="button" onClick={()=>refresh()}>Retry</button></p>}
     <span>{t('Includes delivery','Delivery shaamil hai')} · {money(c.deliveryFee)}</span>
-    <button type="submit"  className="primary wide" disabled={busy||locating||!!offline||!c.accepting||unavailable||!loaded}>
-     {busy?t('Sending…','Bhej rahe hain…'):!c.accepting?t('Orders paused','Orders band hain'):sum===null||!c.hasUpi?t('Request online bill','Online bill mangayein'):t('Continue to UPI','UPI se payment')+' · '+money(sum)}
+    <button type="submit"  className="primary wide" disabled={busy||!pin||locating||!!offline||!c.accepting||unavailable||!loaded}>
+     {busy?t('Sending…','Bhej rahe hain…'):!c.accepting?t('Orders paused','Orders band hain'):!pin?t('Check delivery pin first','Pehle pin check karein'):method==='cash'&&sum!==null?t('Place cash order','Cash order karein')+' · '+money(sum):sum===null||!c.hasUpi?t('Request online bill','Online bill mangayein'):t('Continue to UPI','UPI se payment')+' · '+money(sum)}
     </button>
    </div>
   </form>}
@@ -255,15 +270,16 @@ export default function Shop({initial}:{initial:Storefront}){
    {trackingIssue&&<p className="error">{trackingIssue}</p>}{error&&<p role="alert" className="error">{error}</p>}
    {!orders.length&&!trackingIssue&&<p>Checking orders…</p>}
    {(focusOrder?[focusOrder]:[...orders]).sort((a,b)=>Number(active(b))-Number(active(a))).map(o=><Receipt key={o.id} o={o} hi={hi}>
-    {(o.status==='new'||(o.status==='quoted'&&!o.destination))&&<p className="info">{t('Waiting for the kitchen to send your online bill. Come back here to pay.','Kitchen yahan online bill bhejega. Payment ke liye yahin wapas aayein.')}</p>}
+    {o.status==='new'&&o.paymentMethod==='cash'&&<p className="info">{t('Cash order sent. Waiting for the kitchen to accept.','Cash order bhej diya. Kitchen ke confirmation ka intezaar hai.')}</p>}
+    {o.paymentMethod==='online'&&(o.status==='new'||(o.status==='quoted'&&!o.destination))&&<p className="info">{t('Waiting for the kitchen to send your online bill. Come back here to pay.','Kitchen yahan online bill bhejega. Payment ke liye yahin wapas aayein.')}</p>}
     {o.status==='quoted'&&<Payment o={o} hi={hi} name={c.name} busy={busy} report={ref=>reply(o,'report',ref)}/>}
     {o.status==='checking'&&<p className="info">{t('Reference sent. The kitchen is checking your payment. Please do not pay again.','Reference mil gaya. Kitchen payment check kar raha hai. Dobara payment na karein.')}</p>}
     {o.status==='preparing'&&<p className="success">{t('We’re preparing your order. Follow its progress here.','Order ban raha hai. Update yahan milega.')}</p>}
     {o.status==='ready'&&<p className="success">{o.service==='delivery'?t('Packed and ready to go. We’ll update you here when it leaves.','Order pack ho gaya hai. Nikalte hi yahan update milega.'):t('Your previous order is ready. Call us to confirm collection.','Purana order tayyar hai. Humein call karein.')}</p>}
-    {o.status==='dispatched'&&<p className="success">{t('Your order is on its way. Please keep your phone nearby.','Order raste mein hai. Phone paas rakhein.')}</p>}
+    {o.status==='dispatched'&&<DeliveryTracker o={o} hi={hi}/>}
     {o.status==='completed'&&o.service==='delivery'&&<p className="success">{t('Delivered. Thank you for ordering!','Delivery ho gayi. Shukriya!')}</p>}
     {o.status==='refunded'&&<p className="info">{t('The kitchen recorded a refund. Contact the kitchen for the reference.','Kitchen ne refund darj kiya hai. Reference ke liye kitchen se baat karein.')}</p>}
-    {['new','quoted'].includes(o.status)&&(cancel===o.id?<div className="choices"><button disabled={busy} onClick={()=>askCancel('')}>{t('Keep order','Rehne dein')}</button><button disabled={busy} className="danger" onClick={()=>reply(o,'cancel')}>{t('Unpaid · cancel','Pay nahi kiya · cancel')}</button></div>:<button className="cancel" disabled={busy} onClick={()=>askCancel(o.id)}>{t('Cancel order','Order cancel karein')}</button>)}
+    {['new','quoted'].includes(o.status)&&(cancel===o.id?<div className="choices"><button disabled={busy} onClick={()=>askCancel('')}>{t('Keep order','Rehne dein')}</button><button disabled={busy} className="danger" onClick={()=>reply(o,'cancel')}>{t('Yes, cancel order','Haan, cancel karein')}</button></div>:<button className="cancel" disabled={busy} onClick={()=>askCancel(o.id)}>{t('Cancel order','Order cancel karein')}</button>)}
    </Receipt>)}
    <Contact c={c}/></>:<div className="empty"><ReceiptText/><h3>{t('No orders on this device','Abhi koi order nahi hai')}</h3><button className="primary" onClick={returnMenu}>{t('Explore menu','Menu dekhein')}</button></div>}
  </Drawer>}

@@ -2,6 +2,7 @@
 import {useEffect,useState,useRef,useCallback,type FormEvent} from 'react';
 import {Bell,BellOff,Check,Settings2,ReceiptText,RefreshCw,Phone,Clock3,ClipboardList,MapPin,ExternalLink} from 'lucide-react';
 import {menu,initialCafe,active,digits,money,type Cafe,type StaffTicket,type Status} from '@/lib/menu';
+import {useDeliverySharing,type Share} from './useDeliverySharing';
 import {Partners} from './Partners';
 import {Bike} from 'lucide-react';
 import {Brand,Receipt,message,api,ShopError} from '../ui';
@@ -66,6 +67,7 @@ export default function Manage({signOut,delivery}:{signOut:string;delivery:boole
   window.addEventListener('focus',callback);
   return()=>{clearInterval(timer);window.removeEventListener('focus',callback);void ctx.current?.close();ctx.current=null}
  },[refresh]);
+ const gps=useDeliverySharing(data?.orders,refresh);
  async function toggleAudio(){
    try{
     if(ctx.current){await ctx.current.close();ctx.current=null;soundOn(false);return}
@@ -77,19 +79,21 @@ export default function Manage({signOut,delivery}:{signOut:string;delivery:boole
   history.replaceState(history.state,'',k==='delivery'?'/manage?tab=delivery':'/manage');
   setTab(k);setStage('all');find('');confirm('');warn('');notify('');
  }
- async function advance(order:StaffTicket,next:Status,refund?:string){
-  if(busy)return;
+ async function advance(order:StaffTicket,next:Status,refund?:string,share?:Share){
+  if(busy){if(share)throw new Error('Please wait for the last update.');return}
   const billing=next==='quoted'&&order.status!=='checking';
   const total=billing?order.total??Number(quotes[order.id]):undefined;
   const destination=billing?(targets[order.id]??data?.cafe.upi??'').trim():undefined;
   if(billing&&(!total||!Number.isInteger(total)||total>9999999||total<1)){warn('Enter the full bill in whole rupees.');return}
   if(billing&&!destination){warn('Enter a merchant UPI ID or a unique Razorpay payment link.');return}
-  const verification=next==='preparing'?{verified:true,ref:order.paymentRef}:next==='refunded'?{verified:true,ref:refund}:{};
+  const verification=order.paymentMethod==='cash'?(next==='completed'?{cashReceived:true}:{}):next==='preparing'?{verified:true,ref:order.paymentRef}:next==='refunded'?{verified:true,ref:refund}:{};
   warn('');notify('');wait(true);
   try{
-   await api({action:'advance',id:order.id,updated:order.updated,next,total,destination,...verification});
-   confirm('');notify('#'+order.id+' · '+(billing?'Payment details sent':next==='quoted'?'Reference correction requested':next==='preparing'?'Payment verified · Preparing':next==='ready'?'Ready':next==='dispatched'?'Out for delivery':next==='completed'?(order.service==='delivery'?'Delivered':'Collected'):next==='refunded'?'Refund recorded':'Request cancelled'));
-  }catch(e){warn(message(e))}finally{await refresh();wait(false)}
+   const result=await api<{order:StaffTicket}>({action:'advance',id:order.id,updated:order.updated,next,total,destination,share,...verification});
+   ++token.current;
+   setData(old=>old?{...old,orders:old.orders.map(o=>o.id===order.id?{...o,...result.order}:o)}:old);
+   confirm('');notify('#'+order.id+' · '+(billing?'Payment details sent':next==='quoted'?'Reference correction requested':next==='preparing'?(order.paymentMethod==='cash'?'Cash order accepted':'Payment verified · Preparing'):next==='ready'?'Ready':next==='dispatched'?'Out for delivery':next==='completed'?(order.service==='delivery'?'Delivered':'Collected'):next==='refunded'?'Refund recorded':'Request cancelled'));
+  }catch(e){warn(message(e));if(share)throw e}finally{if(!share)await refresh();wait(false)}
  }
  async function saveSettings(e:FormEvent){
   e.preventDefault();warn('');notify('');
@@ -126,6 +130,9 @@ export default function Manage({signOut,delivery}:{signOut:string;delivery:boole
  <button aria-pressed={tab==='settings'} onClick={()=>open('settings')} disabled={!data}><Settings2/>Menu & prices</button>
  <button aria-pressed={tab==='delivery'} onClick={()=>open('delivery')} disabled={!data}><Bike/>Delivery apps</button>
  </div>
+ {gps.trip&&<div className="share-strip" role="status"><div><strong><MapPin/> Sharing live · #{gps.trip.id}</strong><p>{gps.info} Keep this screen open and unlocked.</p></div>
+ <button className="outline" onClick={()=>gps.stop(gps.trip!.id)}>Stop sharing</button></div>}
+ {!gps.trip&&!gps.failed&&gps.info&&<p className="info" role="status">{gps.info}</p>}
  {data&&tab==='orders'&&todo.length>0&&<div className="setupbox"><div><b>Finish online ordering setup</b><p>Add {todo.join(', ')}. {!data.cafe.upi||todo.includes('item prices')?'Send bills manually for any missing payment details.':'Your delivery menu is ready for UPI payments.'}</p></div><button className="outline" onClick={()=>open('settings')}>Set up</button></div>}
  {tab!=='delivery'&&<details className="help">
   <summary>ऑर्डर कैसे संभालें?</summary>
@@ -133,8 +140,9 @@ export default function Manage({signOut,delivery}:{signOut:string;delivery:boole
    <li><b>Menu &amp; prices</b> में दाम, फ़ोन, डिलीवरी चार्ज और UPI ID देखें। हर ऑर्डर पर डिलीवरी चार्ज एक बार जुड़ता है।</li>
    <li><b>Orders</b> खुला रखें और <b>Turn on sound</b> दबाएँ। हर 7 सेकंड में नए ऑर्डर चेक होते हैं।</li>
    <li>डिलीवरी का पता और फ़ोन ग्राहक भरता है। <b>Open pin</b> से ग्राहक की साझा की गई जगह या <b>View area</b> से उसका एरिया देखें।</li>
+   <li><b>Cash on delivery</b> के लिए <b>Accept &amp; prepare</b> दबाएँ। ग्राहक से कैश मिलने पर ही रकम की पुष्टि करके डिलीवरी पूरी करें।</li>
    <li><b>Verify</b> में ग्राहक का UTR और पूरी रकम अपने बैंक खाते में मिलाकर ही <b>Verify &amp; prepare</b> दबाएँ। गलती पर <b>Ask to recheck</b> चुनें।</li>
-   <li>पैक करने पर <b>Mark packed</b>, घर से निकलते समय <b>Out for delivery</b> और पहुँचने पर <b>Mark delivered</b> दबाएँ। डिलीवरी खुद करें या किसी राइडर की व्यवस्था करें।</li>
+   <li>पैक करने पर <b>Mark packed</b> दबाएँ। निकलते समय अपने फोन पर <b>Out for delivery</b> दबाकर GPS की अनुमति दें। सिर्फ उस ऑर्डर वाले ग्राहक को आपकी लोकेशन दिखेगी। पेज खुला और स्क्रीन चालू रखें। वापस आने पर ज़रूरत हो तो <b>Resume live location</b> दबाएँ। डिलीवरी पूरी होते ही शेयरिंग बंद होगी।</li>
    <li>रिफ़ंड अपने पेमेंट ऐप से करके ही उसका रेफ़रेंस दर्ज करें। ऑर्डर रोकने के लिए <b>Menu &amp; prices</b> में <b>Accept home delivery orders</b> हटाएँ और <b>Save changes</b> दबाएँ।</li>
   </ol>
  </details>}
@@ -157,7 +165,8 @@ export default function Manage({signOut,delivery}:{signOut:string;delivery:boole
  <div className="between client"><b>{o.customer}</b><a href={'tel:+91'+o.phone}><Phone/>{o.phone}</a></div>
  <CustomerArea o={o}/>
  {o.notes&&<p className="info">{o.notes}</p>}
- {(o.status==='new'||(o.status==='quoted'&&!o.destination))&&<form onSubmit={e=>{e.preventDefault();void advance(o,'quoted')}}>
+ {o.paymentMethod==='cash'&&o.status==='new'&&<button className="primary wide" disabled={busy} onClick={()=>advance(o,'preparing')}>Accept &amp; prepare</button>}
+ {o.paymentMethod==='online'&&(o.status==='new'||(o.status==='quoted'&&!o.destination))&&<form onSubmit={e=>{e.preventDefault();void advance(o,'quoted')}}>
   {o.total===null&&<label>Full bill including delivery in ₹<input type="number" inputMode="numeric" min="1" max="9999999" required value={quotes[o.id]||''} onChange={e=>setQuote({...quotes,[o.id]:e.target.value})}/></label>}
   <label>Merchant UPI ID or unique Razorpay link<input type="text" required placeholder="name@bank or https://rzp.io/…" value={targets[o.id]??data.cafe.upi} onChange={e=>target({...targets,[o.id]:e.target.value})}/></label>
   <button className="primary wide" disabled={busy}>Send bill</button>
@@ -171,16 +180,32 @@ export default function Manage({signOut,delivery}:{signOut:string;delivery:boole
   <button type="button" className="cancel" disabled={busy} onClick={()=>advance(o,'quoted')}>Ask to recheck</button>
  </form>}
  {o.status==='preparing'&&<button className="primary wide" disabled={busy} onClick={()=>advance(o,'ready')}>{o.service==='delivery'?'Mark packed':'Mark ready'}</button>}
- {o.status==='ready'&&o.service==='delivery'&&<button className="primary wide" disabled={busy} onClick={()=>advance(o,'dispatched')}><Bike/>Out for delivery</button>}
+ {o.status==='ready'&&o.service==='delivery'&&<>
+  <p className="secondary">This shares your phone’s live GPS with this customer until delivered, stopped or 90 minutes pass. Keep the dashboard open. Share only when you leave.</p>
+  <button className="primary wide" disabled={busy||!!gps.starting||!!gps.trip} onClick={()=>gps.start(o,share=>advance(o,'dispatched',undefined,share))}><Bike/>{gps.starting===o.id?'Getting GPS…':'Out for delivery'}</button>
+  {(gps.failed===o.id||gps.trip)&&<><p className="error">{gps.trip?'Already sharing with #'+gps.trip.id+'. Stop that session to switch.':gps.info}</p>
+    <button className="outline wide" disabled={busy||!!gps.starting} onClick={()=>advance(o,'dispatched')}>Dispatch without sharing GPS</button></>}
+ </>}
  {o.status==='ready'&&o.service!=='delivery'&&<button className="primary wide" disabled={busy} onClick={()=>advance(o,'completed')}>Mark collected</button>}
- {o.status==='dispatched'&&<button className="primary wide" disabled={busy} onClick={()=>advance(o,'completed')}><Check/>Mark delivered</button>}
- {o.paidAt&&!o.refundRef&&<details className="refund"><summary>Record an external refund</summary><form onSubmit={e=>{e.preventDefault();void advance(o,'refunded',String(new FormData(e.currentTarget).get('reference')).trim())}}>
+ {o.status==='dispatched'&&<>
+   {gps.trip?.id!==o.id&&<div className="resume-location">
+    <p className="secondary">{o.driver?'This customer is receiving a recent location.':'Live location is paused.'} Share from this phone only while delivering.</p>
+    {gps.failed===o.id&&<p className="error" role="alert">{gps.info}</p>}
+    <button className="outline wide" disabled={busy||!!gps.starting||!!gps.trip} onClick={()=>gps.start(o)}><MapPin/>{gps.starting===o.id?'Getting GPS…':'Resume live location'}</button>
+    {o.driver&&<button className="cancel" onClick={()=>gps.stop(o.id)}>Stop sharing for this order</button>}
+   </div>}
+   {o.paymentMethod==='cash'?<form onSubmit={e=>{e.preventDefault();void advance(o,'completed')}}>
+     <label className="verifyline"><input type="checkbox" required/>I collected {money(o.total!)} in cash.</label>
+     <button className="primary wide" disabled={busy}><Check/>Cash received · Mark delivered</button>
+    </form>:<button className="primary wide" disabled={busy} onClick={()=>advance(o,'completed')}><Check/>Mark delivered</button>}
+ </>}
+ {o.paymentMethod==='online'&&o.paidAt&&!o.refundRef&&<details className="refund"><summary>Record an external refund</summary><form onSubmit={e=>{e.preventDefault();void advance(o,'refunded',String(new FormData(e.currentTarget).get('reference')).trim())}}>
  <p className="secondary">Refund the full amount in your payment app first. This form only updates the record.</p>
  <label>Refund reference<input name="reference" required minLength={8} maxLength={64}/></label>
  <label className="verifyline"><input required type="checkbox"/>I already refunded {money(o.total!)}.</label>
  <button className="outline" disabled={busy}>Record refund</button></form></details>}
  {o.refundRef&&<p>Refund reference · {o.refundRef}</p>}
- {['new','quoted'].includes(o.status)&&(cancel===o.id?<div className="choices"><button onClick={()=>confirm('')}>Keep request</button><button className="danger" disabled={busy} onClick={()=>advance(o,'cancelled')}>Unpaid · cancel</button></div>:<button className="cancel" onClick={()=>confirm(o.id)}>Cancel unpaid request</button>)}
+ {(['new','quoted'].includes(o.status)||(o.paymentMethod==='cash'&&!o.paidAt&&active(o)))&&(cancel===o.id?<div className="choices"><button onClick={()=>confirm('')}>Keep request</button><button className="danger" disabled={busy} onClick={()=>advance(o,'cancelled')}>Unpaid · cancel</button></div>:<button className="cancel" onClick={()=>confirm(o.id)}>Cancel unpaid request</button>)}
  </Receipt>)}</div>
  {!(tab==='orders'?current:past).length&&<div className="empty"><ClipboardList/><h3>{tab==='orders'?'No active orders':'No past orders'}</h3>{tab==='orders'&&<button className="outline" onClick={()=>open('settings')}>Set menu prices</button>}</div>}
  </>}
@@ -189,11 +214,11 @@ export default function Manage({signOut,delivery}:{signOut:string;delivery:boole
   <label>Kitchen name<input maxLength={60} required value={draft.name} onChange={e=>change({name:e.target.value})}/></label>
   <label>Public kitchen phone<input type="tel" maxLength={18} value={draft.phone} onChange={e=>change({phone:e.target.value})}/></label>
   <label>Delivery charge per order (₹)<input type="number" min="0" max="9999" step="1" inputMode="numeric" required value={Number.isFinite(draft.deliveryFee)?draft.deliveryFee:''} onChange={e=>change({deliveryFee:e.target.valueAsNumber})}/></label>
-  <p className="secondary">Ahmedabad only. Arrange the delivery yourself or with a rider. Your home address is private.</p>
+  <p className="secondary">3 km around Shyamal, Ahmedabad. Customers must share a delivery pin. Your kitchen address stays off the public menu.</p>
   <label>Opening hours<input maxLength={80} value={draft.hours} onChange={e=>change({hours:e.target.value})}/></label>
   <p className="secondary">These details appear on the customer menu. Pause orders manually when you close.</p>
   <div className="checks"><label><input type="checkbox" checked={draft.accepting} onChange={e=>change({accepting:e.target.checked})}/>Accept home delivery orders</label></div>
-  <h3>Online payments</h3>
+  <h3>Payment options</h3><p className="secondary">Cash on delivery is available for fully priced orders. Confirm collection on delivery.</p>
   <label>Merchant UPI ID<input value={draft.upi} autoCapitalize="none" autoCorrect="off" placeholder="name@bank" onChange={e=>change({upi:e.target.value.trim()})}/></label>
   <p className="secondary">Check your receiving ID carefully. Customers see it on the payment screen. Leave it blank to send a separate payment link per request. Never enter a PIN, OTP or secret key.</p>
   <p className="info">Payments require your confirmation in Orders. Check the actual credit in your bank or payment app.</p>
