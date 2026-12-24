@@ -16,6 +16,12 @@ Ahmedabad home kitchen with a vegetarian delivery menu. Customers can browse 12 
 - Set the initial merchant address with the server-side variable `CAFE_UPI_ID` or save it under **Menu & prices**. Saved settings take priority, including an intentionally cleared ID. Customers see payment details at checkout. Never commit a payment address or credential.
 - The production database, customer details, private deployment identifier and server secrets are excluded. Changes here do not automatically update the live site.
 
+## Menu discovery
+
+The menu and category pages use the same published settings and item descriptions. The public sitemap is served at `/sitemap.xml` and updates automatically with a two-minute cache. A category disappears from the sitemap and internal navigation if all its dishes are hidden. A hidden category URL returns a missing page until items return. Price and availability changes update visible prices, the description and structured offers on the next page load. A search engine can take longer to reflect changes.
+
+Keep the home URL in `lib/discovery.ts`, the sitemap link in `public/robots.txt` and the Search Console property in sync if moving hosts. Confirm ownership on a new host. For local tests run `node --import tsx --test tests/*.test.mjs`.
+
 ## Run locally
 
 Use Node.js 22.13 or newer, npm and a POSIX shell. Install and build from the project root.

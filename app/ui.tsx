@@ -15,7 +15,7 @@ export async function api<T>(body?:object):Promise<T>{
 }
 export function Brand({name}:{name:string}){
  const words=name.split(' '),last=words.pop();
- return <a href="/" className="brand"><img src="/assets/mark.svg" width={45} height={45} alt=""/><span>{words.join(' ')} <em>{last}</em></span></a>
+ return <a href="/" className="brand" aria-label={name}><img src="/assets/mark.svg" width={45} height={45} alt=""/><span>{words.join(' ')} <em>{last}</em></span></a>
 }
 export function Contact({c}:{c:Cafe}){
  return (c.hours||c.phone)?<div className="contact">{c.hours&&<span><Clock3/>{c.hours}</span>}{c.phone&&<a href={'tel:+91'+c.phone}><Phone/>+91 {c.phone}</a>}</div>:null

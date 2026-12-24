@@ -1,7 +1,9 @@
 'use client'
 import {useState,useRef,useEffect,useCallback,type FormEvent} from 'react';
 import {ShoppingBag,Search,Heart,ReceiptText,Plus,Minus,X,Globe2,Flame,Wallet,Bike,RefreshCw,ChefHat,MapPin} from 'lucide-react';
-import {byId,menu,money,menuTitle,active,digits,lineTotal,orderTotal,type Item,type Ticket,type SharedPin,type Cafe} from '@/lib/menu';
+import {byId,menu,money,active,digits,lineTotal,orderTotal,type Item,type Ticket,type SharedPin,type Cafe} from '@/lib/menu';
+import {collections,categoryPath,pageTitle,type Collection} from '@/lib/discovery';
+import {CategoryIntro,DeliveryNotes} from './MenuGuide';
 import {api,Brand,Contact,Drawer,message,Receipt,ShopError} from './ui';
 
 import {CheckoutSteps,LocationField} from './Checkout';
@@ -23,10 +25,10 @@ function save(k:string,v:unknown){
 
 type Storefront = Cafe & {hasUpi:boolean};
 
-export default function Shop({initial}:{initial:Storefront}){
+export default function Shop({initial,group}:{initial:Storefront;group?:Collection}){
  const [c,setCafe]=useState<Storefront>(initial),[loaded,setLoaded]=useState(false),[offline,setOffline]=useState('');
  const [cart,setCart]=useState<Cart>({}),[keys,setKeys]=useState<Keys>({}),[saved,setSaved]=useState<string[]>([]);
- const [hi,language]=useState(false),[cat,setCat]=useState('All'),[query,search]=useState('');
+ const [hi,language]=useState(false),[cat,setCat]=useState<string>(group?.category||'All'),[query,search]=useState('');
  const [orders,setOrders]=useState<Ticket[]>([]),[panel,setPanel]=useState<View>(null);
  const [error,warn]=useState(''),[busy,wait]=useState(false),[last,setLast]=useState(''),[trackingIssue,issue]=useState('');
  const [method,setMethod]=useState<'cash'|'online'>('online');
@@ -42,9 +44,9 @@ export default function Shop({initial}:{initial:Storefront}){
   try{
    const data=await api<{cafe:Storefront}>();
    setCafe(prev=>prev.revision>data.cafe.revision?prev:data.cafe);setLoaded(true);setOffline('');
-   document.title=menuTitle(data.cafe.name);
+   document.title=pageTitle(data.cafe.name,group);
   }catch(e){setOffline(message(e))}
- },[]);
+ },[group]);
  const show=(v:View)=>{
   if(sending.current)return;
   if(v==='orders'||window.location.hash==='#orders')history.replaceState(history.state,'',v==='orders'?'#orders':window.location.pathname+window.location.search);
@@ -94,6 +96,7 @@ export default function Shop({initial}:{initial:Storefront}){
  const count=lines.reduce((n,l)=>n+l.qty,0),subtotal=lineTotal(lines),sum=orderTotal(lines,c.deliveryFee),unavailable=lines.some(l=>c.hidden.includes(l.id));
  const shown=menu.filter(d=>!c.hidden.includes(d.id));
  const featured=shown[0];
+ const sectionItems=group?shown.filter(d=>d.category===group.category):shown;
  const words=query.toLowerCase().normalize().trim().split(/\s+/);
  const inCategory=(d:Item,k:string)=>k===d.category||(k==='Chocolate'&&d.id.startsWith('chocolate-'));
  const results=shown.filter(d=>(cat==='All'||inCategory(d,cat)||(cat==='Saved'&&saved.includes(d.id)))&&words.every(w=>(d.name+' '+d.keywords+' '+d.category+' '+d.description.join(' ')).toLowerCase().normalize().includes(w)));
@@ -113,7 +116,10 @@ export default function Shop({initial}:{initial:Storefront}){
   return n?<div className="stepper"><button type="button" aria-label={'Remove one '+d.name} onClick={()=>add(d,-1)} disabled={busy}><Minus/></button><b aria-live="polite">{n}</b><button type="button" aria-label={'Add one '+d.name} onClick={()=>add(d,1)} disabled={!c.accepting||busy||count>=50||n>=20||c.hidden.includes(d.id)}><Plus/></button></div>
    :<button type="button" aria-label={'Add '+d.name+' to cart'} className="add" onClick={()=>add(d,1)} disabled={!c.accepting||busy||count>=50}>{t('Add','Jodein')}<Plus/></button>
  }
- function filter(s:string){setCat(s);search('')}
+ function filter(s:string){
+  if(group&&s==='All'){window.location.assign('/#menu');return}
+  setCat(s);search('')
+ }
  function browse(s='All'){filter(s);document.getElementById('menu')?.scrollIntoView({behavior:'smooth'})}
  async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();
@@ -169,29 +175,38 @@ export default function Shop({initial}:{initial:Storefront}){
  {offline&&<div className="notice" role="alert">{offline} <button onClick={()=>refresh()}>Retry</button></div>}
  {!c.accepting&&<div className="notice">{t('Ordering is paused. You can still browse the menu.','Abhi order band hain. Menu dekh sakte hain.')}</div>}
  <main>
- {featured&&<section className="hero" aria-label="Featured items">
+ {group?<CategoryIntro group={group} items={sectionItems} hi={hi}/>:featured&&<section className="hero" aria-label="Featured items">
   <img key={featured.id} fetchPriority="high" className="hero-photo" alt={featured.name} src={'/assets/'+(heroIds.includes(featured.id)?'hero-':'')+featured.id+'.webp'}/>
   <div className="wrap stage">
    <div className="feature"><div className="eyebrow"><Flame/>{t('Home kitchen · Ahmedabad','Ghar ki rasoi · Ahmedabad')}</div>
-   <h1>{featured.name.split(' ').slice(0,-1).join(' ')} <em>{featured.name.split(' ').at(-1)}</em></h1>
+   <div className="hero-title">{featured.name.split(' ').slice(0,-1).join(' ')} <em>{featured.name.split(' ').at(-1)}</em></div>
    <p>{featured.description[hi?1:0]}</p>
    </div>
   </div>
  </section>}
  <section id="menu" className="wrap menu">
   <div className="menutop">
-   <h2>{cat==='Chocolate'?'Chocolate':cat==='Saved'?t('Saved items','Aapki pasand'):t('Our menu','Hamara menu')}</h2>
-   <label className="search"><Search/><input type="search" placeholder={t('Search the menu','Kya khayenge?')} aria-label="Search the menu" value={query} onChange={e=>{search(e.target.value);if(e.target.value)setCat('All')}}/>{query&&<button aria-label="Clear search" onClick={()=>search('')}><X/></button>}</label>
+   {group?<h2>{cat==='Saved'?t('Saved items','Aapki pasand'):cat==='Chocolate'?'Chocolate':query?t('Search results','Search results'):t('Choose your snack','Nashta chunein')}</h2>:
+     <h1>{cat==='Chocolate'?'Chocolate':cat==='Saved'?t('Saved items','Aapki pasand'):t('Vegetarian menu','Veg menu')}</h1>}
+   <label className="search"><Search/><input type="search" placeholder={t('Search the menu','Kya khayenge?')} aria-label="Search the menu" value={query} onChange={e=>{search(e.target.value);setCat(e.target.value?'All':group?.category||'All')}}/>{query&&<button aria-label="Clear search" onClick={()=>search('')}><X/></button>}</label>
   </div>
   <div className="servicebar"><span><Bike/>{t('Shyamal, Ahmedabad · Within 3 km','Shyamal, Ahmedabad · 3 km tak')} · {money(c.deliveryFee)}</span><span><Wallet/>{t('UPI or cash on delivery','UPI ya delivery par cash')}</span><button onClick={orderAction}><ReceiptText/>{t('Track order','Order dekhein')}</button></div>
   <Contact c={c}/>
   <DeliveryLinks c={c} hi={hi}/>
   <div className="cats" aria-label="Menu categories">
-   {[...cats,'Saved'].map(k=><button key={k} aria-pressed={cat===k} onClick={()=>filter(k)}>{k==='Saved'&&<Heart/>}{k==='All'?t('All items','Sabhi'):k==='Saved'?t('Saved','Pasand'):k}</button>)}
+   {[...cats,'Saved'].map(k=>{
+    const category=collections.find(g=>g.category===k);
+    const label=k==='All'?t('All items','Sabhi'):k==='Saved'?t('Saved','Pasand'):category?.name||k;
+    if(category||k==='All'&&group)return <a key={k} href={category?categoryPath(category):'/#menu'}
+      aria-current={cat===k?'page':undefined} onClick={e=>{
+        if(group&&category?.slug===group.slug&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();filter(k)}
+      }}>{label}</a>;
+    return <button key={k} aria-pressed={cat===k} onClick={()=>filter(k)}>{k==='Saved'&&<Heart/>}{label}</button>
+   })}
   </div>
   <div className="grid">
-   {results.map((d,i)=><article className="dish" key={d.id}>
-    <div className="picture"><img src={'/assets/'+d.id+'.webp'} loading={i<4?'eager':'lazy'} alt={d.name}/><button className="love" aria-label={'Save '+d.name} aria-pressed={saved.includes(d.id)} onClick={()=>toggle(d)}><Heart fill={saved.includes(d.id)?'currentColor':'none'}/></button></div>
+   {results.map((d,i)=><article className="dish" key={d.id} id={d.id}>
+    <div className="picture"><img src={'/assets/'+d.id+'.webp'} loading={i<2?'eager':'lazy'} decoding="async" alt={d.name}/><button className="love" aria-label={'Save '+d.name} aria-pressed={saved.includes(d.id)} onClick={()=>toggle(d)}><Heart fill={saved.includes(d.id)?'currentColor':'none'}/></button></div>
     <div className="copy"><h3><i title="Veg" aria-label="Veg" role="img" className="diet veg"/>{d.name}</h3>
     <p>{d.description[hi?1:0]}</p>
     <div className="between">{c.prices[d.id]?<strong className="price">{money(c.prices[d.id])}</strong>:<span className="ask">{priceText}</span>}{control(d)}</div>
@@ -199,6 +214,7 @@ export default function Shop({initial}:{initial:Storefront}){
    </article>)}
   </div>
   {!results.length&&<div className="empty">{cat==='Saved'?<Heart/>:<Search/>}<h3>{cat==='Saved'?t('No saved items yet','Abhi kuch save nahi kiya'):t('No dishes found','Kuch nahi mila')}</h3><button className="outline" onClick={()=>filter('All')}>{t('View full menu','Poora menu dekhein')}</button></div>}
+  {sectionItems.length>0&&!query&&cat===(group?.category||'All')&&<DeliveryNotes c={c} items={sectionItems} group={group} hi={hi}/>}
  </section>
  </main>
  <footer><div className="wrap"><Brand name={c.name}/><button onClick={orderAction}>{ordersTitle}</button><a href="/manage"><ChefHat/>{t('Kitchen owner','Kitchen panel')}</a></div></footer>
